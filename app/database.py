@@ -6,6 +6,8 @@ from dotenv import load_dotenv
 from sqlalchemy import URL, Engine, create_engine
 from sqlalchemy.orm import DeclarativeBase
 
+from collections.abc import Iterator
+from sqlalchemy.orm import DeclarativeBase, Session
 
 class Base(DeclarativeBase):
     pass
@@ -28,3 +30,7 @@ def get_engine() -> Engine:
         database=os.getenv("POSTGRES_DB", "calendar_sync"),
     )
     return create_engine(url, pool_pre_ping=True, connect_args={"connect_timeout": 5})
+
+def get_session() -> Iterator[Session]:
+    with Session(get_engine()) as session:
+        yield session
