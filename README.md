@@ -1,43 +1,60 @@
-# Google Calendar Sync
+# Google Calendar Sync · Milestone 2
 
-## Milestone 1 · Run the API
+Start the API against an empty PostgreSQL database and inspect the event schema. This checkpoint supports one calendar and timed events. Event CRUD, OAuth and automatic synchronization are later milestones.
 
-Start here to follow a single HTTP request through FastAPI. The health route checks that the API process can answer. Calendar access and PostgreSQL connectivity come in later milestones.
+## Start locally on Windows
 
-### Run locally
-
-Use Python 3.12. Open a terminal in the project directory containing this README. On Windows, run these commands in PowerShell.
+Use Python 3.12 and Docker Desktop with Compose v2. Open PowerShell in the folder containing this README. Stop the Milestone 1 server with Ctrl+C if it is using port 8000.
 
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
+Copy-Item .env.example .env
 ```
 
-On macOS or Linux, use the following commands.
+On the first setup, edit the new `.env` and set `POSTGRES_PASSWORD` to a local password. Keep that file private. Run the following two commands. The first waits for PostgreSQL to accept connections. The second applies pending migrations and starts FastAPI.
 
-```sh
-python3.12 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python -m uvicorn app.main:app --reload
+```powershell
+docker compose up -d --wait db
+.\.venv\Scripts\python.exe -m app
 ```
 
-Open http://127.0.0.1:8000/docs. Expand **GET /health**, select **Try it out**, then **Execute**. The expected HTTP status is 200 and the response body is `{"status":"ok"}`. You can also open http://127.0.0.1:8000/health directly. Press Ctrl+C in the terminal to stop the server.
+For macOS or Linux, use `python3.12 -m venv .venv`, `.venv/bin/python -m pip install -r requirements.txt` and `cp .env.example .env`. Set the password, run the same Compose command, then run `.venv/bin/python -m app`. If you already have a PostgreSQL database, point the five POSTGRES settings in your environment or .env at that database and skip the Compose command. The database user needs permission to create tables.
 
-### Trace the request in app/main.py
+Open http://127.0.0.1:8000/docs and try GET /health from Milestone 1. It reports API process health. Verify database setup separately using these commands in a second terminal, with the default database and user names.
 
-1. At startup, Uvicorn imports the module `app.main` and serves the FastAPI object named `app`. Those are the two parts of `app.main:app`.
-2. When Python loads the module, `@app.get("/health", ...)` registers the function below it as the handler for that method and path.
-3. When you request `GET /health`, FastAPI calls `health()`. The function constructs a Pydantic model. Its `Literal["ok"]` annotation allows one specific value for the status field.
-4. FastAPI serializes the result as JSON. The declared response model also supplies the response schema shown in Swagger at `/docs`.
+```powershell
+docker compose exec db psql -U calendar -d calendar_sync -c '\d events'
+docker compose exec db psql -U calendar -d calendar_sync -c 'SELECT * FROM alembic_version'
+.\.venv\Scripts\python.exe -m alembic check
+```
 
-### Try a change yourself
+Expect nine event columns, the primary key on id, a unique constraint on google_event_id, a positive-duration check, migration revision 0001, and no pending model changes. To stop, press Ctrl+C in the API terminal and run `docker compose stop db`. The named volume retains your data between runs.
 
-Add a required string field called `service` to `HealthResponse` and pass `service="calendar-sync"` when the handler builds the model. Save your changes and try the route again. Look for the new field in both the JSON response and the Swagger response schema. Why did you need to edit both the model and the return statement?
+## Trace startup through the code
 
-### Later milestones
+1. `app/__main__.py` is the entry point for `python -m app`. It calls Alembic's upgrade command with the target “head” (the latest revision) before it starts Uvicorn.
+2. `migrations/env.py` opens a connection using `app/database.py`. Importing the Event class registers the table definition in `Base.metadata`. Alembic uses that metadata when you ask it to generate a migration.
+3. `migrations/versions/0001_create_events.py` is the first versioned schema change. Alembic runs its upgrade function on a new database and records 0001 in alembic_version. On the next start, Alembic reads that value and skips the already-applied migration.
+4. `app/models.py` defines how SQLAlchemy maps an Event object to a row. For example, `location: Mapped[str | None]` corresponds to a nullable PostgreSQL text column. Editing the Python class alone does not change a running database.
 
-2. Connect PostgreSQL, model an event in SQLAlchemy, and apply the first Alembic migration during setup.
-3. Build and validate the five local event endpoints, including recurrence configuration and whole-series edits.
-4. Connect one Google Calendar through OAuth and send API changes to Google, including recurring series.
-5. Import Google-side changes automatically and test repeated deliveries, restarts, and failure recovery. Record the final demonstration.
+## How to read an event row
+
+| Columns | Meaning |
+| --- | --- |
+| id, google_event_id | The local UUID is the primary key and is assigned by SQLAlchemy on insert. The Google ID can be empty before synchronization. Once present, the unique constraint prevents two local rows from claiming the same remote event in the single connected calendar. |
+| title, description, location | Title is required. Description and location may be empty, including for events imported later. |
+| starts_at, ends_at, time_zone | The timestamps store instants. The separate zone name, such as Asia/Kolkata, preserves the event's local scheduling context. PostgreSQL rejects a finish time equal to or before the start. |
+| recurrence | A series occupies one row. The optional text array holds recurrence lines, for example RRULE:FREQ=WEEKLY;COUNT=4. Google integration will use them in a later milestone. |
+
+## Practice a migration
+
+Try this in a disposable copy of the project with its own development database. Add an optional `notes` field to the Event class using `location` as a pattern. Run the following commands one at a time. Inspect the generated Python file after the first command. Its upgrade should add a single nullable column, which lets existing rows keep their values.
+
+```powershell
+.\.venv\Scripts\python.exe -m alembic revision --autogenerate -m "add optional event notes"
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m alembic check
+```
+
+Next milestone: create, read, update and delete events through the local FastAPI endpoints.
