@@ -58,3 +58,5 @@ class RecurrenceRule(BaseModel):
             parts.append(f"COUNT={self.count}")
 
         return "RRULE:" + ";".join(parts)
+class EventCreateRequest(EventCreate):
+    recurrence: RecurrenceRule | None = None

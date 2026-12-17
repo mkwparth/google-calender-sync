@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_session
 from app.models import Event
-from app.schemas import EventRead, EventCreate, EventUpdate, RecurrenceRule
+from app.schemas import EventRead, EventCreate, EventUpdate, RecurrenceRule, EventCreateRequest
 from uuid import UUID
 
 from pydantic import BaseModel, ValidationError
@@ -30,8 +30,16 @@ def list_events(session: Session = Depends(get_session)):
     return session.scalars(statement).all()
 
 @app.post("/events", response_model=EventRead, status_code=201)
-def create_event(payload: EventCreate, session: Session = Depends(get_session)):
-    event = Event(**payload.model_dump())
+def create_event(
+    payload: EventCreateRequest,
+    session: Session = Depends(get_session),
+):
+    event_data = payload.model_dump(exclude={"recurrence"})
+
+    event = Event(
+        **event_data,
+        recurrence=[payload.recurrence.to_rrule()] if payload.recurrence else None,
+    )
 
     with session.begin():
         session.add(event)
