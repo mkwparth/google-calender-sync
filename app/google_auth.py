@@ -37,7 +37,7 @@ def build_google_flow() -> Flow:
         autogenerate_code_verifier=True,
     )
 
-
+# Start the OAuth flow by redirecting the user to Google's authorization page. The state and code verifier are stored in the session for later verification during the callback.
 @router.get("/start")
 def start_google_auth(request: Request):
     flow = build_google_flow()
@@ -51,6 +51,9 @@ def start_google_auth(request: Request):
 
     return RedirectResponse(authorization_url, status_code=302)
 
+# Handle the OAuth callback from Google. 
+# This endpoint verifies the state and code verifier, exchanges the authorization code for a refresh token, encrypts it, and stores it in the database. 
+# If any step fails, an appropriate HTTP error is raised.
 @router.get("/callback")
 def google_auth_callback(
     request: Request,
