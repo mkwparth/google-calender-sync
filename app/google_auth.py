@@ -85,8 +85,10 @@ def google_auth_callback(
 
     # Exchange Google's temporary code for credentials.
     flow = build_google_flow()
+    print("flow", flow)
+    
     try:
-        flow.fetch_token(code=code, code_verifier=verifier, timeout=10)
+        print("Fetched token:", flow.fetch_token(code=code, code_verifier=verifier, timeout=10))
     except InvalidGrantError:
         raise HTTPException(
             status_code=400,

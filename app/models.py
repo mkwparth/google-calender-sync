@@ -1,3 +1,4 @@
+# Model definitions for the database tables
 from datetime import datetime
 from uuid import UUID, uuid4
 

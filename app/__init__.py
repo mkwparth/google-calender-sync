@@ -1,1 +1,0 @@
-"""Google Calendar sync backend."""

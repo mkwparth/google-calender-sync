@@ -39,6 +39,9 @@ async def health() -> HealthResponse:
     """Report that the API process can serve a request."""
     return HealthResponse(status="ok")
 
+# List all events
+# endpoint: GET /events
+# Returns a list of all events that are not marked for deletion. The events are ordered by their start time and ID.
 @app.get("/events", response_model=list[EventRead])
 def list_events(session: Session = Depends(get_session)):
     statement = (
@@ -48,6 +51,9 @@ def list_events(session: Session = Depends(get_session)):
         )
     return session.scalars(statement).all()
 
+# Create a new event
+# endpoint: POST /events
+# Accepts an EventCreateRequest payload and creates a new Event in the database. The event is initialized with a sync_action of "create" and a google_event_id based on its UUID.
 @app.post("/events", response_model=EventRead, status_code=201)
 def create_event(
     payload: EventCreateRequest,
@@ -73,6 +79,9 @@ def create_event(
     session.refresh(event)
     return event
 
+# Get a single event
+# endpoint: GET /events/{event_id}
+# Returns the details of a single event by its UUID. If the event is marked for deletion or does not exist, a 404 error is returned.
 @app.get("/events/{event_id}", response_model=EventRead)
 def get_event(event_id: UUID, session: Session = Depends(get_session)):
     event = session.get(Event, event_id)
@@ -82,6 +91,11 @@ def get_event(event_id: UUID, session: Session = Depends(get_session)):
 
     return event
 
+# Update an existing event
+# endpoint: PATCH /events/{event_id}
+# Accepts an EventUpdate payload and updates the specified event. If the event is marked for deletion or does not exist, a 404 error is returned. 
+# The sync_action is updated to "update" unless it was previously set to "create". If the recurrence rule is modified, it is converted to an RRULE string and stored in the database. 
+# If the start time is changed for a recurring event, it is validated against the series cutoff.
 @app.patch("/events/{event_id}", response_model=EventRead)
 def update_event(
     event_id: UUID,
@@ -94,6 +108,8 @@ def update_event(
 
     with session.begin():
         event = session.get(Event, event_id, with_for_update=True)
+        
+        # If the event does not exist or is marked for deletion, we raise a 404 error. This ensures that clients cannot update events that are no longer valid.
         if event is None or event.sync_action == "delete":
             raise HTTPException(status_code=404, detail="Event not found")
 
@@ -114,6 +130,9 @@ def update_event(
                 detail=exc.errors(include_context=False, include_input=False),
             ) from exc
 
+        # If a recurrence rule is supplied, we convert it to an RRULE string and store it in the database. 
+        # If the event already has a recurrence rule and the start time is changed, we validate that the new start time does not exceed the series cutoff defined by the existing RRULE. 
+        # If it does, we raise a 422 error to indicate that the update is invalid. 
         if recurrence_supplied:
             rule = updated.recurrence
             event.recurrence = [rule.to_rrule(updated.time_zone)] if rule else None
@@ -142,6 +161,11 @@ def update_event(
     session.refresh(event)
     return event
 
+# Delete an event
+# endpoint: DELETE /events/{event_id}
+# Marks an event for deletion. If the event has no Google Calendar ID, it is removed from the database immediately. 
+# If it has a Google Calendar ID, its sync_action is set to "delete" so that it will be deleted from Google Calendar during the next sync. 
+# If the event does not exist or is already marked for deletion, a 404 error is returned.    
 @app.delete(
     "/events/{event_id}",
     status_code=status.HTTP_204_NO_CONTENT,
