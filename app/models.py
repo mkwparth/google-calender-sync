@@ -24,3 +24,14 @@ class Event(Base):
     time_zone: Mapped[str] = mapped_column(Text)
     location: Mapped[str | None] = mapped_column(Text)
     recurrence: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    sync_action: Mapped[str | None] = mapped_column(Text)
+
+class GoogleCalendarConnection(Base):
+    __tablename__ = "google_calendar_connections"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="ck_google_calendar_single_connection"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    encrypted_refresh_token: Mapped[str] = mapped_column(Text, nullable=False)
+    sync_token: Mapped[str | None] = mapped_column(Text)
