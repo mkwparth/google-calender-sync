@@ -97,6 +97,16 @@ The response contains a local `id` and a recurrence array such as `["RRULE:FREQ=
 
 The FastAPI routes are in `app/main.py`, request and response validation in `app/schemas.py`, OAuth in `app/google_auth.py`, credentials in `app/google_calendar.py`, and polling in `app/calendar_sync.py`. SQLAlchemy models are in `app/models.py`. Schema history is under `migrations/versions/`.
 
+## Automated tests
+
+After installing the project dependencies, run the unit tests from the repository root:
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+The tests cover event duration, the local recurrence cutoff, and importing a renamed series. The import test uses a mock database session. Docker and Google credentials are optional for this command.
+
 ## Verification and demo recording
 
 1. **Show an API write.** Create the sample series through Swagger, copy its local UUID, and open the first occurrence in Google Calendar. Show its repeat rule and the following occurrence.
